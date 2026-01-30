@@ -2,7 +2,6 @@
 
 一个基于 HTML5 Canvas 的俯视角足球对战游戏，支持人机对战、本地联机和在线联机三种模式。
 
-![游戏截图](https://via.placeholder.com/800x400/2d5a27/ffffff?text=Mini+Soccer+Game)
 
 ## ✨ 特性
 
@@ -56,16 +55,7 @@ cd MiniSoccer
 
 # 在浏览器中打开
 # index.html - 主菜单
-# ai-mode.html - 人机模式
-# pvp-mode.html - 本地联机
-# pvp-online.html - 在线联机
-```
 
-或者直接访问 [在线演示](https://your-demo-url.com)
-
-## 📸 游戏截图
-
-（添加一些游戏截图）
 
 ## 🤝 贡献
 
