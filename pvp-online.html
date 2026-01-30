@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>联机对战 - 迷你足球游戏</title>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+        .container {
+            text-align: center;
+            width: 100%;
+            max-width: 800px;
+            padding: 20px;
+            flex-shrink: 0;
+        }
+        .back-btn {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            padding: 10px 20px;
+            background: #4a5568;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+            z-index: 100;
+        }
+        .back-btn:hover {
+            background: #2d3748;
+        }
+        .mode-selection {
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            margin-top: 50px;
+        }
+        .mode-card {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 280px;
+        }
+        .mode-card:hover {
+            transform: translateY(-5px);
+            background: rgba(255, 255, 255, 0.15);
+        }
+        .mode-card h2 {
+            font-size: 28px;
+            margin-bottom: 15px;
+        }
+        .mode-card p {
+            color: #a0a0a0;
+            font-size: 14px;
+        }
+        .room-panel {
+            display: none;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 40px;
+            border-radius: 15px;
+            margin-top: 50px;
+        }
+        .room-panel.active {
+            display: block;
+        }
+        .room-code {
+            font-size: 48px;
+            font-weight: bold;
+            color: #60a5fa;
+            margin: 20px 0;
+            letter-spacing: 5px;
+            font-family: 'Courier New', monospace;
+            word-break: break-all;
+        }
+        .copy-btn {
+            padding: 12px 24px;
+            background: #60a5fa;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+        .copy-btn:hover {
+            background: #3b82f6;
+        }
+        .cancel-btn {
+            padding: 12px 24px;
+            background: #ef4444;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px;
+            transition: background 0.3s;
+        }
+        .cancel-btn:hover {
+            background: #dc2626;
+        }
+        .join-input {
+            padding: 15px 20px;
+            font-size: 24px;
+            border: 2px solid #4a5568;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            text-align: center;
+            letter-spacing: 5px;
+            font-family: 'Courier New', monospace;
+            width: 300px;
+            margin: 20px 0;
+        }
+        .join-input:focus {
+            outline: none;
+            border-color: #60a5fa;
+        }
+        .join-btn {
+            padding: 15px 40px;
+            background: #4ade80;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .join-btn:hover {
+            background: #22c55e;
+        }
+        .waiting-message {
+            font-size: 24px;
+            color: #fbbf24;
+            margin: 20px 0;
+        }
+        .loading-dots {
+            display: inline-block;
+            animation: dots 1.5s infinite;
+        }
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+        .error-message {
+            color: #ef4444;
+            font-size: 16px;
+            margin-top: 10px;
+        }
+        #gameContainer {
+            display: none;
+        }
+        #gameContainer.active {
+            display: block;
+        }
+        .game-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            width: 100%;
+            padding: 10px;
+        }
+        #scoreboard {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 50px;
+            font-size: 32px;
+            font-weight: bold;
+            color: white;
+            margin-bottom: 20px;
+            flex-shrink: 0;
+        }
+        #scoreboard .team {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #scoreboard .team.p1 {
+            color: #4ade80;
+        }
+        #scoreboard .team.p2 {
+            color: #60a5fa;
+        }
+        #scoreboard .score {
+            font-size: 48px;
+        }
+        #gameCanvas {
+            border: 4px solid #fff;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            display: block;
+        }
+        #controls {
+            margin-top: 20px;
+            color: #ccc;
+            font-size: 14px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        #controls span {
+            margin: 0 15px;
+        }
+        .player-info {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 14px;
+            color: #a0a0a0;
+        }
+        .latency-display {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 10px;
+            padding: 8px 16px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        .latency-value {
+            font-weight: bold;
+            color: #4ade80;
+        }
+        .latency-value.good {
+            color: #4ade80;
+        }
+        .latency-value.medium {
+            color: #fbbf24;
+        }
+        .latency-value.bad {
+            color: #ef4444;
+        }
+        .latency-indicator {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #4ade80;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+    <button class="back-btn" onclick="location.href='index.html'">← 返回主菜单</button>
+
+    <div class="container">
+        <h1 style="font-size: 36px; margin-bottom: 10px;">⚽ 联机对战</h1>
+        <p style="color: #a0a0a0; margin-bottom: 30px;">选择创建房间或加入已有房间</p>
+
+        <div class="mode-selection" id="modeSelection">
+            <div class="mode-card" onclick="showCreateRoom()">
+                <h2>🏠 创建房间</h2>
+                <p>创建一个新房间，等待对手加入</p>
+            </div>
+            <div class="mode-card" onclick="showJoinRoom()">
+                <h2>🔗 加入房间</h2>
+                <p>输入房间号加入已有房间</p>
+            </div>
+        </div>
+
+        <div class="room-panel" id="createRoomPanel">
+            <h2 style="font-size: 28px; margin-bottom: 20px;">房间已创建</h2>
+            <p style="color: #a0a0a0;">将以下房间号分享给对手</p>
+            <div class="room-code" id="roomCodeDisplay">生成中...</div>
+            <div>
+                <button class="copy-btn" onclick="copyRoomCode()">📋 复制房间号</button>
+                <button class="cancel-btn" onclick="cancelRoom()">❌ 取消</button>
+            </div>
+            <p class="waiting-message" id="waitingMessage">
+                等待对方加入房间<span class="loading-dots"></span>
+            </p>
+            <p class="error-message" id="errorMessage"></p>
+        </div>
+
+        <div class="room-panel" id="joinRoomPanel">
+            <h2 style="font-size: 28px; margin-bottom: 20px;">加入房间</h2>
+            <p style="color: #a0a0a0;">输入房间号加入游戏</p>
+            <input type="text" class="join-input" id="roomCodeInput" placeholder="输入房间号">
+            <br>
+            <button class="join-btn" onclick="joinRoom()">加入房间</button>
+            <button class="cancel-btn" onclick="backToMenu()">返回</button>
+            <p class="error-message" id="joinErrorMessage"></p>
+        </div>
+
+        <div id="gameContainer">
+            <div class="game-wrapper">
+                <div class="player-info">
+                    <span id="player1Label">P1 (你)</span>
+                    <span id="player2Label">P2 (对手)</span>
+                </div>
+                <div id="scoreboard">
+                    <div class="team p1">
+                        <span>P1</span>
+                        <span class="score" id="p1Score">0</span>
+                    </div>
+                    <div class="team p2">
+                        <span class="score" id="p2Score">0</span>
+                        <span>P2</span>
+                    </div>
+                </div>
+                <div class="latency-display">
+                    <div class="latency-indicator"></div>
+                    <span>网络延迟: <span class="latency-value" id="latencyValue">--</span> ms</span>
+                </div>
+                <canvas id="gameCanvas" width="1000" height="600"></canvas>
+                <div id="controls">
+                    <span>🖱️ 鼠标移动：控制方向</span>
+                    <span>🖱️ 左键：射门（球在范围内）</span>
+                    <span>␣ 空格：快速移动</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const FIELD_COLOR = '#2d5a27';
+        const LINE_COLOR = '#ffffff';
+        const GOAL_WIDTH = 120;
+        const GOAL_DEPTH = 30;
+        const PLAYER_RADIUS = 20;
+        const BALL_RADIUS = 12;
+        const SHOOT_RANGE = 100;
+        const DASH_DISTANCE = 80;
+        const DASH_COOLDOWN = 60;
+
+        let p1Score = 0;
+        let p2Score = 0;
+        let currentRoomCode = '';
+        let isPlayer1 = true;
+        let gameStarted = false;
+        let peer = null;
+        let conn = null;
+        let latency = 0;
+        let lastPingTime = 0;
+        let pingInterval = null;
+
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: BALL_RADIUS
+        };
+
+        const player1 = {
+            x: canvas.width * 0.2,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: PLAYER_RADIUS,
+            color: '#4ade80',
+            dashCooldown: 0,
+            isDashing: false,
+            hasControl: false
+        };
+
+        const player2 = {
+            x: canvas.width * 0.8,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: PLAYER_RADIUS,
+            color: '#60a5fa',
+            dashCooldown: 0,
+            isDashing: false,
+            hasControl: false
+        };
+
+        const mouse = {
+            x: canvas.width / 2,
+            y: canvas.height / 2
+        };
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 8; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function showCreateRoom() {
+            document.getElementById('modeSelection').style.display = 'none';
+            document.getElementById('createRoomPanel').classList.add('active');
+            document.getElementById('joinRoomPanel').classList.remove('active');
+
+            currentRoomCode = generateRoomCode();
+            isPlayer1 = true;
+
+            peer = new Peer(currentRoomCode);
+
+            peer.on('open', (id) => {
+                document.getElementById('roomCodeDisplay').textContent = id;
+            });
+
+            peer.on('connection', (connection) => {
+                conn = connection;
+                setupConnection();
+                startGame();
+            });
+
+            peer.on('error', (err) => {
+                document.getElementById('errorMessage').textContent = '连接错误: ' + err.type;
+            });
+        }
+
+        function showJoinRoom() {
+            document.getElementById('modeSelection').style.display = 'none';
+            document.getElementById('joinRoomPanel').classList.add('active');
+            document.getElementById('createRoomPanel').classList.remove('active');
+        }
+
+        function copyRoomCode() {
+            navigator.clipboard.writeText(currentRoomCode).then(() => {
+                alert('房间号已复制到剪贴板！');
+            });
+        }
+
+        function cancelRoom() {
+            if (peer) {
+                peer.destroy();
+                peer = null;
+            }
+            backToMenu();
+        }
+
+        function backToMenu() {
+            document.getElementById('modeSelection').style.display = 'flex';
+            document.getElementById('createRoomPanel').classList.remove('active');
+            document.getElementById('joinRoomPanel').classList.remove('active');
+            document.getElementById('roomCodeInput').value = '';
+            document.getElementById('joinErrorMessage').textContent = '';
+            document.getElementById('errorMessage').textContent = '';
+            document.getElementById('roomCodeDisplay').textContent = '生成中...';
+        }
+
+        function joinRoom() {
+            const roomCode = document.getElementById('roomCodeInput').value.trim();
+            
+            if (!roomCode) {
+                document.getElementById('joinErrorMessage').textContent = '请输入房间号';
+                return;
+            }
+
+            currentRoomCode = roomCode;
+            isPlayer1 = false;
+
+            peer = new Peer();
+
+            peer.on('open', (id) => {
+                conn = peer.connect(roomCode);
+                setupConnection();
+            });
+
+            peer.on('error', (err) => {
+                document.getElementById('joinErrorMessage').textContent = '连接错误: ' + err.type;
+            });
+        }
+
+        function setupConnection() {
+            conn.on('open', () => {
+                if (!isPlayer1) {
+                    startGame();
+                }
+            });
+
+            conn.on('data', (data) => {
+                handleGameMessage(data);
+            });
+
+            conn.on('close', () => {
+                alert('对方已断开连接');
+                location.reload();
+            });
+
+            conn.on('error', (err) => {
+                alert('连接错误: ' + err);
+                location.reload();
+            });
+        }
+
+        function startGame() {
+            document.getElementById('modeSelection').style.display = 'none';
+            document.getElementById('createRoomPanel').classList.remove('active');
+            document.getElementById('joinRoomPanel').classList.remove('active');
+            document.getElementById('gameContainer').classList.add('active');
+
+            gameStarted = true;
+
+            if (isPlayer1) {
+                document.getElementById('player1Label').textContent = 'P1 (你)';
+                document.getElementById('player2Label').textContent = 'P2 (对手)';
+            } else {
+                document.getElementById('player1Label').textContent = 'P1 (对手)';
+                document.getElementById('player2Label').textContent = 'P2 (你)';
+            }
+
+            pingInterval = setInterval(sendPing, 1000);
+            gameLoop();
+        }
+
+        function handleGameMessage(data) {
+            if (data.type === 'playerMove') {
+                if (isPlayer1) {
+                    player2.x = data.x;
+                    player2.y = data.y;
+                } else {
+                    player1.x = data.x;
+                    player1.y = data.y;
+                }
+            } else if (data.type === 'shoot') {
+                ball.vx = data.vx;
+                ball.vy = data.vy;
+            } else if (data.type === 'dash') {
+                if (isPlayer1) {
+                    player2.x = data.x;
+                    player2.y = data.y;
+                    player2.dashCooldown = DASH_COOLDOWN;
+                    if (data.hasControl) {
+                        ball.x = data.ballX;
+                        ball.y = data.ballY;
+                    }
+                } else {
+                    player1.x = data.x;
+                    player1.y = data.y;
+                    player1.dashCooldown = DASH_COOLDOWN;
+                    if (data.hasControl) {
+                        ball.x = data.ballX;
+                        ball.y = data.ballY;
+                    }
+                }
+            } else if (data.type === 'goal') {
+                if (data.scorer === 'p1') {
+                    p1Score++;
+                    document.getElementById('p1Score').textContent = p1Score;
+                } else {
+                    p2Score++;
+                    document.getElementById('p2Score').textContent = p2Score;
+                }
+                resetPositions();
+            } else if (data.type === 'ping') {
+                conn.send({
+                    type: 'pong',
+                    timestamp: data.timestamp
+                });
+            } else if (data.type === 'pong') {
+                const currentLatency = Date.now() - data.timestamp;
+                updateLatencyDisplay(currentLatency);
+            }
+        }
+
+        function sendPlayerMove() {
+            if (!gameStarted || !conn || !conn.open) return;
+
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            conn.send({
+                type: 'playerMove',
+                x: currentPlayer.x,
+                y: currentPlayer.y
+            });
+        }
+
+        function sendShoot(vx, vy) {
+            if (!gameStarted || !conn || !conn.open) return;
+
+            conn.send({
+                type: 'shoot',
+                vx: vx,
+                vy: vy
+            });
+        }
+
+        function sendDash(x, y) {
+            if (!gameStarted || !conn || !conn.open) return;
+
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            conn.send({
+                type: 'dash',
+                x: x,
+                y: y,
+                ballX: ball.x,
+                ballY: ball.y,
+                hasControl: currentPlayer.hasControl
+            });
+        }
+
+        function sendGoal(scorer) {
+            if (!gameStarted || !conn || !conn.open) return;
+
+            conn.send({
+                type: 'goal',
+                scorer: scorer
+            });
+        }
+
+        function sendPing() {
+            if (!gameStarted || !conn || !conn.open) return;
+
+            conn.send({
+                type: 'ping',
+                timestamp: Date.now()
+            });
+        }
+
+        function updateLatencyDisplay(ms) {
+            latency = ms;
+            const latencyElement = document.getElementById('latencyValue');
+            const indicatorElement = document.querySelector('.latency-indicator');
+            
+            latencyElement.textContent = Math.round(ms);
+            
+            latencyElement.className = 'latency-value';
+            
+            if (ms < 50) {
+                latencyElement.classList.add('good');
+                indicatorElement.style.background = '#4ade80';
+            } else if (ms < 150) {
+                latencyElement.classList.add('medium');
+                indicatorElement.style.background = '#fbbf24';
+            } else {
+                latencyElement.classList.add('bad');
+                indicatorElement.style.background = '#ef4444';
+            }
+        }
+
+        function distance(x1, y1, x2, y2) {
+            return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+        }
+
+        function normalize(x, y) {
+            const len = Math.sqrt(x * x + y * y);
+            if (len === 0) return { x: 0, y: 0 };
+            return { x: x / len, y: y / len };
+        }
+
+        function drawField() {
+            const borderMargin = 10;
+            const centerCircleRadius = 60;
+            const centerDotRadius = 5;
+            const penaltyAreaWidth = 80;
+            const penaltyAreaHeight = 200;
+
+            ctx.fillStyle = FIELD_COLOR;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = LINE_COLOR;
+            ctx.lineWidth = 3;
+
+            ctx.strokeRect(borderMargin, borderMargin, canvas.width - borderMargin * 2, canvas.height - borderMargin * 2);
+
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, borderMargin);
+            ctx.lineTo(canvas.width / 2, canvas.height - borderMargin);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, centerCircleRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, centerDotRadius, 0, Math.PI * 2);
+            ctx.fillStyle = LINE_COLOR;
+            ctx.fill();
+
+            ctx.strokeRect(borderMargin, canvas.height / 2 - penaltyAreaHeight / 2, penaltyAreaWidth, penaltyAreaHeight);
+            ctx.strokeRect(canvas.width - borderMargin - penaltyAreaWidth, canvas.height / 2 - penaltyAreaHeight / 2, penaltyAreaWidth, penaltyAreaHeight);
+
+            drawGoal(-GOAL_DEPTH, canvas.height / 2 - GOAL_WIDTH / 2, GOAL_DEPTH, GOAL_WIDTH, true);
+            drawGoal(canvas.width, canvas.height / 2 - GOAL_WIDTH / 2, GOAL_DEPTH, GOAL_WIDTH, false);
+        }
+
+        function drawGoal(x, y, width, height, isLeft) {
+            ctx.save();
+            
+            const postWidth = 8;
+            const netColor = 'rgba(255,255, 255, 0.3)';
+            const postColor = '#ffffff';
+            
+            ctx.fillStyle = netColor;
+            ctx.fillRect(x, y, width, height);
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 1;
+            const gridSize = 15;
+            for (let i = 0; i <= width; i += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x + i, y);
+                ctx.lineTo(x + i, y + height);
+                ctx.stroke();
+            }
+            for (let i = 0; i <= height; i += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, y + i);
+                ctx.lineTo(x + width, y + i);
+                ctx.stroke();
+            }
+            
+            ctx.strokeStyle = postColor;
+            ctx.lineWidth = postWidth;
+            ctx.lineCap = 'round';
+            
+            if (isLeft) {
+                ctx.beginPath();
+                ctx.moveTo(x + width, y);
+                ctx.lineTo(x + width, y + height);
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x, y + height);
+                ctx.stroke();
+            }
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + width, y);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y + height);
+            ctx.lineTo(x + width, y + height);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        function drawPlayer(p) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            if (p.dashCooldown > 0) {
+                const cooldownRatio = p.dashCooldown / DASH_COOLDOWN;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, p.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cooldownRatio);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawBall() {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(ball.x - 4, ball.y - 4, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ball.x + 4, ball.y - 4, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y + 5, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawShootRange() {
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            const otherPlayer = isPlayer1 ? player2 : player1;
+            
+            const distToBall = distance(currentPlayer.x, currentPlayer.y, ball.x, ball.y);
+            const otherDistToBall = distance(otherPlayer.x, otherPlayer.y, ball.x, ball.y);
+            
+            let shooter;
+            if (otherDistToBall <= SHOOT_RANGE && otherDistToBall < distToBall) {
+                shooter = otherPlayer;
+            } else if (distToBall <= SHOOT_RANGE) {
+                shooter = currentPlayer;
+            }
+            
+            if (shooter) {
+                ctx.strokeStyle = 'rgba(74, 222, 128, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(shooter.x, shooter.y, SHOOT_RANGE, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        function checkBallPlayerCollision(ball, player) {
+            const dist = distance(ball.x, ball.y, player.x, player.y);
+            
+            if (dist < 10) {
+                player.hasControl = true;
+            } else {
+                player.hasControl = false;
+            }
+            
+            if (dist < ball.radius + player.radius) {
+                const normal = normalize(ball.x - player.x, ball.y - player.y);
+                ball.vx = normal.x * 8;
+                ball.vy = normal.y * 8;
+                
+                const bounceDistance = player.hasControl ? (ball.radius + player.radius) / 2 : (ball.radius + player.radius);
+                ball.x = player.x + normal.x * (bounceDistance + 1);
+                ball.y = player.y + normal.y * (bounceDistance + 1);
+                return true;
+            }
+            return false;
+        }
+
+        function checkGoal() {
+            if (ball.x < 0 && ball.y > canvas.height / 2 - GOAL_WIDTH / 2 && ball.y < canvas.height / 2 + GOAL_WIDTH / 2) {
+                p2Score++;
+                document.getElementById('p2Score').textContent = p2Score;
+                sendGoal('p2');
+                resetPositions();
+                return true;
+            }
+            if (ball.x > canvas.width && ball.y > canvas.height / 2 - GOAL_WIDTH / 2 && ball.y < canvas.height / 2 + GOAL_WIDTH / 2) {
+                p1Score++;
+                document.getElementById('p1Score').textContent = p1Score;
+                sendGoal('p1');
+                resetPositions();
+                return true;
+            }
+            return false;
+        }
+
+        function resetPositions() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.vx = 0;
+            ball.vy = 0;
+
+            player1.x = canvas.width * 0.2;
+            player1.y = canvas.height / 2;
+            player1.vx = 0;
+            player1.vy = 0;
+
+            player2.x = canvas.width * 0.8;
+            player2.y = canvas.height / 2;
+            player2.vx = 0;
+            player2.vy = 0;
+        }
+
+        function updatePlayer(player) {
+            if (player.dashCooldown > 0) {
+                player.dashCooldown--;
+            }
+        }
+
+        function updatePlayerPosition(player) {
+            const dx = mouse.x - player.x;
+            const dy = mouse.y - player.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 5) {
+                const speed = 5;
+                player.vx = (dx / dist) * speed;
+                player.vy = (dy / dist) * speed;
+            } else {
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+            player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+        }
+
+        function updateBall() {
+            ball.x += ball.vx;
+            ball.y += ball.vy;
+
+            ball.vx *= 0.98;
+            ball.vy *= 0.98;
+
+            if (Math.abs(ball.vx) < 0.1) ball.vx = 0;
+            if (Math.abs(ball.vy) < 0.1) ball.vy = 0;
+
+            const borderMargin = 10;
+
+            if (ball.y - ball.radius < borderMargin) {
+                ball.y = borderMargin + ball.radius;
+                ball.vy *= -0.8;
+            }
+            if (ball.y + ball.radius > canvas.height - borderMargin) {
+                ball.y = canvas.height - borderMargin - ball.radius;
+                ball.vy *= -0.8;
+            }
+
+            if (ball.x - ball.radius < borderMargin) {
+                if (ball.y < canvas.height / 2 - GOAL_WIDTH / 2 || ball.y > canvas.height / 2 + GOAL_WIDTH / 2) {
+                    ball.x = borderMargin + ball.radius;
+                    ball.vx *= -0.8;
+                }
+            }
+            if (ball.x + ball.radius > canvas.width - borderMargin) {
+                if (ball.y < canvas.height / 2 - GOAL_WIDTH / 2 || ball.y > canvas.height / 2 + GOAL_WIDTH / 2) {
+                    ball.x = canvas.width - borderMargin - ball.radius;
+                    ball.vx *= -0.8;
+                }
+            }
+
+            checkBallPlayerCollision(ball, player1);
+            checkBallPlayerCollision(ball, player2);
+
+            checkGoal();
+        }
+
+        function shoot() {
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            const otherPlayer = isPlayer1 ? player2 : player1;
+            
+            const distToBall = distance(currentPlayer.x, currentPlayer.y, ball.x, ball.y);
+            const otherDistToBall = distance(otherPlayer.x, otherPlayer.y, ball.x, ball.y);
+            
+            if (distToBall > SHOOT_RANGE) {
+                return;
+            }
+
+            let shooter;
+            if (otherDistToBall <= SHOOT_RANGE && otherDistToBall < distToBall) {
+                shooter = otherPlayer;
+            } else {
+                shooter = currentPlayer;
+            }
+
+            const dx = ball.x - shooter.x;
+            const dy = ball.y - shooter.y;
+            const dir = normalize(dx, dy);
+
+            ball.vx = dir.x * 20;
+            ball.vy = dir.y * 20;
+
+            sendShoot(ball.vx, ball.vy);
+        }
+
+        function dash() {
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            if (currentPlayer.dashCooldown > 0) return;
+
+            const dx = mouse.x - currentPlayer.x;
+            const dy = mouse.y - currentPlayer.y;
+            const dir = normalize(dx, dy);
+
+            currentPlayer.x += dir.x * DASH_DISTANCE;
+            currentPlayer.y += dir.y * DASH_DISTANCE;
+
+            currentPlayer.x = Math.max(currentPlayer.radius, Math.min(canvas.width - currentPlayer.radius, currentPlayer.x));
+            currentPlayer.y = Math.max(currentPlayer.radius, Math.min(canvas.height - currentPlayer.radius, currentPlayer.y));
+
+            if (currentPlayer.hasControl) {
+                ball.x += dir.x * DASH_DISTANCE;
+                ball.y += dir.y * DASH_DISTANCE;
+                ball.x = Math.max(ball.radius, Math.min(canvas.width - ball.radius, ball.x));
+                ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+            }
+
+            currentPlayer.dashCooldown = DASH_COOLDOWN;
+            currentPlayer.isDashing = true;
+
+            sendDash(currentPlayer.x, currentPlayer.y);
+        }
+
+        function gameLoop() {
+            if (!gameStarted) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawField();
+            drawShootRange();
+            drawBall();
+            drawPlayer(player1);
+            drawPlayer(player2);
+
+            const currentPlayer = isPlayer1 ? player1 : player2;
+            updatePlayerPosition(currentPlayer);
+            sendPlayerMove();
+
+            updatePlayer(player1);
+            updatePlayer(player2);
+
+            updateBall();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('click', () => {
+            shoot();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                dash();
+            }
+        });
+
+        window.addEventListener('beforeunload', () => {
+            if (pingInterval) {
+                clearInterval(pingInterval);
+            }
+            if (peer) {
+                peer.destroy();
+            }
+        });
+    </script>
+</body>
+</html>

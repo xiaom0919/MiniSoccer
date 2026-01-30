@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>迷你足球游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+        }
+        .container {
+            text-align: center;
+            color: white;
+            padding: 20px;
+            max-width: 100%;
+        }
+        h1 {
+            font-size: 48px;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+        .subtitle {
+            font-size: 18px;
+            color: #a0a0a0;
+            margin-bottom: 50px;
+        }
+        .mode-buttons {
+            display: flex;
+            gap: 30px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .mode-btn {
+            padding: 30px 60px;
+            font-size: 24px;
+            border: none;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+        }
+        .mode-btn:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+        }
+        .ai-btn {
+            background: linear-gradient(135deg, #4ade80 0%, #22c55e 100%);
+            color: white;
+        }
+        .pvp-btn {
+            background: linear-gradient(135deg, #60a5fa 0%, #3b82f6 100%);
+            color: white;
+        }
+        .mode-btn:active {
+            transform: translateY(-2px);
+        }
+        .features {
+            margin-top: 50px;
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            max-width: 800px;
+        }
+        .feature {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+        }
+        .feature-icon {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>⚽ 迷你足球游戏</h1>
+        <p class="subtitle">选择游戏模式开始对战</p>
+        
+        <div class="mode-buttons">
+            <button class="mode-btn ai-btn" onclick="location.href='ai-mode.html'">
+                🤖 人机模式
+            </button>
+            <button class="mode-btn pvp-btn" onclick="location.href='pvp-mode.html'">
+                👥 本地联机
+            </button>
+            <button class="mode-btn" style="background: linear-gradient(135deg, #f472b6 0%, #db2777 100%);" onclick="location.href='pvp-online.html'">
+                🌐 在线联机
+            </button>
+        </div>
+
+        <div class="features">
+            <div class="feature">
+                <div class="feature-icon">🎯</div>
+                <div>精准射门</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">⚡</div>
+                <div>快速移动</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🏃</div>
+                <div>抢断技能</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🏆</div>
+                <div>实时比分</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🌐</div>
+                <div>跨设备联机</div>
+            </div>
+            <div class="feature">
+                <div class="feature-icon">🎮</div>
+                <div>流畅体验</div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

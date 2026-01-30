@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>人机模式 - 迷你足球游戏</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            background: #1a1a2e;
+            font-family: Arial, sans-serif;
+            overflow: hidden;
+        }
+        .header {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            margin-bottom: 20px;
+            flex-shrink: 0;
+        }
+        .back-btn {
+            padding: 10px 20px;
+            background: #4a5568;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        .back-btn:hover {
+            background: #2d3748;
+        }
+        #scoreboard {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 50px;
+            font-size: 32px;
+            font-weight: bold;
+            color: white;
+            flex-shrink: 0;
+        }
+        #scoreboard .team {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        #scoreboard .team.green {
+            color: #4ade80;
+        }
+        #scoreboard .team.blue {
+            color: #60a5fa;
+        }
+        #scoreboard .score {
+            font-size: 48px;
+        }
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            width: 100%;
+            padding: 10px;
+        }
+        #gameCanvas {
+            border: 4px solid #fff;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+            display: block;
+        }
+        #controls {
+            margin-top: 20px;
+            color: #ccc;
+            font-size: 14px;
+            text-align: center;
+            flex-shrink: 0;
+        }
+        #controls span {
+            margin: 0 15px;
+        }
+        #shootRange {
+            position: absolute;
+            border: 2px dashed rgba(74, 222, 128, 0.5);
+            border-radius: 50%;
+            pointer-events: none;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <button class="back-btn" onclick="location.href='index.html'">← 返回主菜单</button>
+        <div id="scoreboard">
+            <div class="team green">
+                <span>本方</span>
+                <span class="score" id="greenScore">0</span>
+            </div>
+            <div class="team blue">
+                <span class="score" id="blueScore">0</span>
+                <span>对手</span>
+            </div>
+        </div>
+    </div>
+    <div class="game-container">
+        <canvas id="gameCanvas" width="1000" height="600"></canvas>
+    </div>
+    <div id="controls">
+        <span>🖱️ 鼠标移动：控制方向</span>
+        <span>🖱️ 左键：射门（球在范围内）</span>
+        <span>␣ 空格：快速移动</span>
+    </div>
+    <div id="shootRange"></div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        const FIELD_COLOR = '#2d5a27';
+        const LINE_COLOR = '#ffffff';
+        const GOAL_WIDTH = 120;
+        const GOAL_DEPTH = 30;
+        const PLAYER_RADIUS = 20;
+        const BALL_RADIUS = 12;
+        const SHOOT_RANGE = 100;
+        const DASH_DISTANCE = 80;
+        const DASH_COOLDOWN = 60;
+
+        let greenScore = 0;
+        let blueScore = 0;
+
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: BALL_RADIUS
+        };
+
+        const player = {
+            x: canvas.width * 0.2,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: PLAYER_RADIUS,
+            color: '#4ade80',
+            stealCooldown: 0,
+            stealBackswing: 0,
+            dashCooldown: 0,
+            isDashing: false,
+            hasControl: false
+        };
+
+        const opponent = {
+            x: canvas.width * 0.8,
+            y: canvas.height / 2,
+            vx: 0,
+            vy: 0,
+            radius: PLAYER_RADIUS,
+            color: '#60a5fa',
+            stealCooldown: 0,
+            stealBackswing: 0,
+            targetX: canvas.width * 0.8,
+            targetY: canvas.height / 2,
+            actionTimer: 0,
+            currentAction: 'idle',
+            hasControl: false
+        };
+
+        const mouse = {
+            x: canvas.width / 2,
+            y: canvas.height / 2
+        };
+
+        function drawField() {
+            const borderMargin = 10;
+            const centerCircleRadius = 60;
+            const centerDotRadius = 5;
+            const penaltyAreaWidth = 80;
+            const penaltyAreaHeight = 200;
+
+            ctx.fillStyle = FIELD_COLOR;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = LINE_COLOR;
+            ctx.lineWidth = 3;
+
+            ctx.strokeRect(borderMargin, borderMargin, canvas.width - borderMargin * 2, canvas.height - borderMargin * 2);
+
+            ctx.beginPath();
+            ctx.moveTo(canvas.width / 2, borderMargin);
+            ctx.lineTo(canvas.width / 2, canvas.height - borderMargin);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, centerCircleRadius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(canvas.width / 2, canvas.height / 2, centerDotRadius, 0, Math.PI * 2);
+            ctx.fillStyle = LINE_COLOR;
+            ctx.fill();
+
+            ctx.strokeRect(borderMargin, canvas.height / 2 - penaltyAreaHeight / 2, penaltyAreaWidth, penaltyAreaHeight);
+            ctx.strokeRect(canvas.width - borderMargin - penaltyAreaWidth, canvas.height / 2 - penaltyAreaHeight / 2, penaltyAreaWidth, penaltyAreaHeight);
+
+            drawGoal(-GOAL_DEPTH, canvas.height / 2 - GOAL_WIDTH / 2, GOAL_DEPTH, GOAL_WIDTH, true);
+            drawGoal(canvas.width, canvas.height / 2 - GOAL_WIDTH / 2, GOAL_DEPTH, GOAL_WIDTH, false);
+        }
+
+        function drawGoal(x, y, width, height, isLeft) {
+            ctx.save();
+            
+            const postWidth = 8;
+            const netColor = 'rgba(255, 255, 255, 0.3)';
+            const postColor = '#ffffff';
+            
+            ctx.fillStyle = netColor;
+            ctx.fillRect(x, y, width, height);
+            
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+            ctx.lineWidth = 1;
+            const gridSize = 15;
+            for (let i = 0; i <= width; i += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x + i, y);
+                ctx.lineTo(x + i, y + height);
+                ctx.stroke();
+            }
+            for (let i = 0; i <= height; i += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, y + i);
+                ctx.lineTo(x + width, y + i);
+                ctx.stroke();
+            }
+            
+            ctx.strokeStyle = postColor;
+            ctx.lineWidth = postWidth;
+            ctx.lineCap = 'round';
+            
+            if (isLeft) {
+                ctx.beginPath();
+                ctx.moveTo(x + width, y);
+                ctx.lineTo(x + width, y + height);
+                ctx.stroke();
+            } else {
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo(x, y + height);
+                ctx.stroke();
+            }
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x + width, y);
+            ctx.stroke();
+            
+            ctx.beginPath();
+            ctx.moveTo(x, y + height);
+            ctx.lineTo(x + width, y + height);
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        function drawPlayer(p) {
+            ctx.save();
+            ctx.translate(p.x, p.y);
+
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            if (p.stealBackswing > 0) {
+                ctx.strokeStyle = '#ff6b6b';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, p.radius + 5, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            if (p === player && p.dashCooldown > 0) {
+                const cooldownRatio = p.dashCooldown / DASH_COOLDOWN;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, p.radius + 8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * cooldownRatio);
+                ctx.stroke();
+            }
+
+            ctx.restore();
+        }
+
+        function drawBall() {
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.arc(ball.x - 4, ball.y - 4, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ball.x + 4, ball.y - 4, 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y + 5, 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawShootRange() {
+            const playerDistToBall = distance(player.x, player.y, ball.x, ball.y);
+            const opponentDistToBall = distance(opponent.x, opponent.y, ball.x, ball.y);
+            
+            let shooter;
+            if (opponentDistToBall <= SHOOT_RANGE && opponentDistToBall < playerDistToBall) {
+                shooter = opponent;
+            } else if (playerDistToBall <= SHOOT_RANGE) {
+                shooter = player;
+            }
+            
+            if (shooter) {
+                ctx.strokeStyle = 'rgba(74, 222, 128, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(shooter.x, shooter.y, SHOOT_RANGE, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        function distance(x1, y1, x2, y2) {
+            return Math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2);
+        }
+
+        function normalize(x, y) {
+            const len = Math.sqrt(x * x + y * y);
+            if (len === 0) return { x: 0, y: 0 };
+            return { x: x / len, y: y / len };
+        }
+
+        function checkBallPlayerCollision(ball, player) {
+            const dist = distance(ball.x, ball.y, player.x, player.y);
+            
+            if (dist < 10) {
+                player.hasControl = true;
+            } else {
+                player.hasControl = false;
+            }
+            
+            if (dist < ball.radius + player.radius) {
+                const normal = normalize(ball.x - player.x, ball.y - player.y);
+                ball.vx = normal.x * 8;
+                ball.vy = normal.y * 8;
+                
+                const bounceDistance = player.hasControl ? (ball.radius + player.radius) / 2 : (ball.radius + player.radius);
+                ball.x = player.x + normal.x * (bounceDistance + 1);
+                ball.y = player.y + normal.y * (bounceDistance + 1);
+                return true;
+            }
+            return false;
+        }
+
+        function checkGoal() {
+            if (ball.x < 0 && ball.y > canvas.height / 2 - GOAL_WIDTH / 2 && ball.y < canvas.height / 2 + GOAL_WIDTH / 2) {
+                blueScore++;
+                document.getElementById('blueScore').textContent = blueScore;
+                resetPositions();
+                return true;
+            }
+            if (ball.x > canvas.width && ball.y > canvas.height / 2 - GOAL_WIDTH / 2 && ball.y < canvas.height / 2 + GOAL_WIDTH / 2) {
+                greenScore++;
+                document.getElementById('greenScore').textContent = greenScore;
+                resetPositions();
+                return true;
+            }
+            return false;
+        }
+
+        function resetPositions() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.vx = 0;
+            ball.vy = 0;
+
+            player.x = canvas.width * 0.2;
+            player.y = canvas.height / 2;
+            player.vx = 0;
+            player.vy = 0;
+
+            opponent.x = canvas.width * 0.8;
+            opponent.y = canvas.height / 2;
+            opponent.vx = 0;
+            opponent.vy = 0;
+            opponent.currentAction = 'idle';
+        }
+
+        function updatePlayer() {
+            if (player.stealBackswing > 0) {
+                player.stealBackswing--;
+                return;
+            }
+
+            if (player.isDashing) {
+                player.isDashing = false;
+            }
+
+            const dx = mouse.x - player.x;
+            const dy = mouse.y - player.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 5) {
+                const speed = 5;
+                player.vx = (dx / dist) * speed;
+                player.vy = (dy / dist) * speed;
+            } else {
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+            player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+
+            if (player.stealCooldown > 0) {
+                player.stealCooldown--;
+            }
+
+            if (player.dashCooldown > 0) {
+                player.dashCooldown--;
+            }
+        }
+
+        function updateOpponent() {
+            const distToBall = distance(opponent.x, opponent.y, ball.x, ball.y);
+            const distToPlayer = distance(opponent.x, opponent.y, player.x, player.y);
+            const distToGoal = distance(opponent.x, opponent.y, canvas.width, canvas.height / 2);
+
+            if (opponent.actionTimer > 0) {
+                opponent.actionTimer--;
+            } else {
+                if (opponent.hasControl) {
+                    if (distToGoal < 200 && Math.random() < 0.03) {
+                        const dx = canvas.width - opponent.x;
+                        const dy = canvas.height / 2 - opponent.y;
+                        const dir = normalize(dx, dy);
+                        ball.vx = dir.x * 20;
+                        ball.vy = dir.y * 20;
+                        opponent.actionTimer = 20;
+                    } else if (Math.random() < 0.02) {
+                        const dx = canvas.width - GOAL_DEPTH - opponent.x;
+                        const dy = canvas.height / 2 - opponent.y;
+                        const dir = normalize(dx, dy);
+                        
+                        opponent.x += dir.x * DASH_DISTANCE;
+                        opponent.y += dir.y * DASH_DISTANCE;
+                        
+                        opponent.x = Math.max(opponent.radius, Math.min(canvas.width - opponent.radius, opponent.x));
+                        opponent.y = Math.max(opponent.radius, Math.min(canvas.height - opponent.radius, opponent.y));
+                        
+                        ball.x += dir.x * DASH_DISTANCE;
+                        ball.y += dir.y * DASH_DISTANCE;
+                        ball.x = Math.max(ball.radius, Math.min(canvas.width - ball.radius, ball.x));
+                        ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+                        
+                        opponent.actionTimer = 30;
+                    }
+                } else if (distToBall < 40 && ball.x > canvas.width * 0.3 && Math.random() < 0.05) {
+                    const dx = ball.x - opponent.x;
+                    const dy = ball.y - opponent.y;
+                    const dir = normalize(dx, dy);
+                    ball.vx = dir.x * 20;
+                    ball.vy = dir.y * 20;
+                    opponent.actionTimer = 20;
+                }
+            }
+
+            if (distToBall < 150) {
+                opponent.targetX = ball.x + (ball.vx > 0 ? 30 : -30);
+                opponent.targetY = ball.y + (ball.vy > 0 ? 30 : -30);
+            } else if (ball.x > canvas.width / 2) {
+                opponent.targetX = ball.x;
+                opponent.targetY = ball.y;
+            } else {
+                opponent.targetX = canvas.width * 0.7;
+                opponent.targetY = ball.y;
+            }
+
+            const dx = opponent.targetX - opponent.x;
+            const dy = opponent.targetY - opponent.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+
+            if (dist > 5) {
+                const speed = opponent.hasControl ? 5.5 : 4.5;
+                opponent.vx = (dx / dist) * speed;
+                opponent.vy = (dy / dist) * speed;
+            } else {
+                opponent.vx = 0;
+                opponent.vy = 0;
+            }
+
+            opponent.x += opponent.vx;
+            opponent.y += opponent.vy;
+
+            opponent.x = Math.max(opponent.radius, Math.min(canvas.width - opponent.radius, opponent.x));
+            opponent.y = Math.max(opponent.radius, Math.min(canvas.height - opponent.radius, opponent.y));
+        }
+
+        function updateBall() {
+            ball.x += ball.vx;
+            ball.y += ball.vy;
+
+            ball.vx *= 0.98;
+            ball.vy *= 0.98;
+
+            if (Math.abs(ball.vx) < 0.1) ball.vx = 0;
+            if (Math.abs(ball.vy) < 0.1) ball.vy = 0;
+
+            const borderMargin = 10;
+
+            if (ball.y - ball.radius < borderMargin) {
+                ball.y = borderMargin + ball.radius;
+                ball.vy *= -0.8;
+            }
+            if (ball.y + ball.radius > canvas.height - borderMargin) {
+                ball.y = canvas.height - borderMargin - ball.radius;
+                ball.vy *= -0.8;
+            }
+
+            if (ball.x - ball.radius < borderMargin) {
+                if (ball.y < canvas.height / 2 - GOAL_WIDTH / 2 || ball.y > canvas.height / 2 + GOAL_WIDTH / 2) {
+                    ball.x = borderMargin + ball.radius;
+                    ball.vx *= -0.8;
+                }
+            }
+            if (ball.x + ball.radius > canvas.width - borderMargin) {
+                if (ball.y < canvas.height / 2 - GOAL_WIDTH / 2 || ball.y > canvas.height / 2 + GOAL_WIDTH / 2) {
+                    ball.x = canvas.width - borderMargin - ball.radius;
+                    ball.vx *= -0.8;
+                }
+            }
+
+            checkBallPlayerCollision(ball, player);
+            checkBallPlayerCollision(ball, opponent);
+
+            checkGoal();
+        }
+
+        function shoot() {
+            if (player.stealBackswing > 0) return;
+
+            const playerDistToBall = distance(player.x, player.y, ball.x, ball.y);
+            const opponentDistToBall = distance(opponent.x, opponent.y, ball.x, ball.y);
+            
+            if (playerDistToBall > SHOOT_RANGE) {
+                return;
+            }
+
+            let shooter;
+            if (opponentDistToBall <= SHOOT_RANGE && opponentDistToBall < playerDistToBall) {
+                shooter = opponent;
+            } else {
+                shooter = player;
+            }
+
+            const dx = ball.x - shooter.x;
+            const dy = ball.y - shooter.y;
+            const dir = normalize(dx, dy);
+
+            ball.vx = dir.x * 20;
+            ball.vy = dir.y * 20;
+        }
+
+        function dash() {
+            if (player.dashCooldown > 0 || player.stealBackswing > 0) return;
+
+            const dx = mouse.x - player.x;
+            const dy = mouse.y - player.y;
+            const dir = normalize(dx, dy);
+
+            player.x += dir.x * DASH_DISTANCE;
+            player.y += dir.y * DASH_DISTANCE;
+
+            player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+            player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+
+            if (player.hasControl) {
+                ball.x += dir.x * DASH_DISTANCE;
+                ball.y += dir.y * DASH_DISTANCE;
+                ball.x = Math.max(ball.radius, Math.min(canvas.width - ball.radius, ball.x));
+                ball.y = Math.max(ball.radius, Math.min(canvas.height - ball.radius, ball.y));
+            }
+
+            player.dashCooldown = DASH_COOLDOWN;
+            player.isDashing = true;
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            drawField();
+            drawShootRange();
+            drawBall();
+            drawPlayer(player);
+            drawPlayer(opponent);
+
+            updatePlayer();
+            updateOpponent();
+            updateBall();
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - rect.left;
+            mouse.y = e.clientY - rect.top;
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0) {
+                shoot();
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                dash();
+            }
+        });
+
+        gameLoop();
+    </script>
+</body>
+</html>
